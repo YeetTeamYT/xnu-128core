@@ -20,7 +20,7 @@ typedef int spl_t;
 
 /* Mock osfmk/arm64/proc_reg.h */
 #define MAX_PSETS 16
-#define MAX_CPUS 64
+#define MAX_CPUS 128
 
 /* Dependencies from osfmk/mach/mach_types.h */
 #include <mach/clock_types.h>

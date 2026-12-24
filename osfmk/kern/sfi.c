@@ -300,7 +300,7 @@ sfi_timer_global_off(
 	sfi_class_id_t  i;
 	processor_set_t pset, nset;
 	processor_t             processor;
-	uint32_t                needs_cause_ast_mask = 0x0;
+	cpumap_t                needs_cause_ast_mask = 0x0;
 	spl_t           s;
 
 	s = splsched();
@@ -359,7 +359,7 @@ sfi_timer_global_off(
 		/* "processor" and its pset are locked */
 		if (processor->state == PROCESSOR_RUNNING) {
 			if (AST_NONE != sfi_processor_needs_ast(processor)) {
-				needs_cause_ast_mask |= (1U << processor->cpu_id);
+				needs_cause_ast_mask |= CPUMAP_BIT(processor->cpu_id);
 			}
 		}
 	} while ((processor = processor->processor_list) != NULL);

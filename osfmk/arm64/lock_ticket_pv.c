@@ -37,7 +37,21 @@
 #include <os/atomic_private.h>
 #include <kern/hvg_hypercall.h>
 
-static _Atomic cpumap_t ticket_waitmask_pv;
+/*
+ * Bitmask of vCPUs waiting for a ticket kick.  A cpumap_t is 128 bits wide,
+ * which is wider than a single lock-free atomic on all supported targets, so
+ * split it into two 64-bit words (one per 64 CPUs).
+ */
+static _Atomic uint64_t ticket_waitmask_pv[2];
+
+static inline cpumap_t
+ticket_waitmask_load(void)
+{
+	uint64_t lo = os_atomic_load(&ticket_waitmask_pv[0], acquire);
+	uint64_t hi = os_atomic_load(&ticket_waitmask_pv[1], acquire);
+
+	return ((unsigned __int128)hi << 64) | lo;
+}
 
 /*
  * The ticket has been unlocked i.e. we just incremented cticket, so it's
@@ -48,7 +62,7 @@ __attribute__((noinline))
 void
 hw_lck_ticket_unlock_kick_pv(hw_lck_ticket_t *lck, uint8_t ticket)
 {
-	const cpumap_t wmask = os_atomic_load(&ticket_waitmask_pv, acquire);
+	const cpumap_t wmask = ticket_waitmask_load();
 
 	percpu_foreach_base(base) {
 		const processor_t ps = PERCPU_GET_WITH_BASE(base, processor);
@@ -113,8 +127,10 @@ hw_lck_ticket_lock_wait_pv(hw_lck_ticket_t *lck, uint8_t mt)
 
 	/* Mark this cpu as eligible for kicking */
 
-	const cpumap_t kickmask = BIT(cpu_number());
-	os_atomic_or(&ticket_waitmask_pv, kickmask, acq_rel);
+	const uint32_t cpu = cpu_number();
+	const uint64_t kickmask = 1ULL << (cpu & 63);
+	const uint32_t word = cpu >> 6;
+	os_atomic_or(&ticket_waitmask_pv[word], kickmask, acq_rel);
 
 	assert((mt & HW_LCK_TICKET_LOCK_PVWAITFLAG) == 0);
 
@@ -138,7 +154,7 @@ hw_lck_ticket_lock_wait_pv(hw_lck_ticket_t *lck, uint8_t mt)
 		PVTICKET_STATS_INC(already_count);
 	}
 
-	os_atomic_andnot(&ticket_waitmask_pv, kickmask, acq_rel);
+	os_atomic_andnot(&ticket_waitmask_pv[word], kickmask, acq_rel);
 	os_atomic_store(&ltpi->ltpi_lck, NULL, release);
 
 	(void) ml_set_interrupts_enabled(istate);

@@ -707,11 +707,22 @@ IOWorkLoop::eventSourcePerformsWork(IOEventSource *inEventSource)
 	} else if (IOEventSource::kActive & inEventSource->flags) {
 		result = true;
 	} else if (controlG) {
+#if defined(HAS_APPLE_PAC) && !__has_builtin(__builtin_load_member_function_pointer)
+		// Upstream clang lacks Apple's __builtin_load_member_function_pointer;
+		// OSMemberFunctionCast falls back to _ptmf2ptf which returns the same
+		// virtual thunk for both objects and constant-folds this check to false.
+		// Compare the actual stripped checkForWork() vtable slot (0x140).
+		void *const *vt1 = (void *const *)ptrauth_strip(*(void *const *)inEventSource, ptrauth_key_cxx_vtable_pointer);
+		void *const *vt2 = (void *const *)ptrauth_strip(*(void *const *)controlG, ptrauth_key_cxx_vtable_pointer);
+		void *ptr1 = ptrauth_strip(vt1[0x140 / sizeof(void *)], ptrauth_key_function_pointer);
+		void *ptr2 = ptrauth_strip(vt2[0x140 / sizeof(void *)], ptrauth_key_function_pointer);
+#else
 		void *  ptr1;
 		void *  ptr2;
 
 		ptr1 = OSMemberFunctionCast(void*, inEventSource, &IOEventSource::checkForWork);
 		ptr2 = OSMemberFunctionCast(void*, controlG, &IOEventSource::checkForWork);
+#endif
 
 		if (ptr1 == ptr2) {
 			result = false;

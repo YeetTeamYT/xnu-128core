@@ -355,13 +355,13 @@ typedef void (^os_block_t)(void);
 #if __has_feature(ptrauth_calls)
 #include <ptrauth.h>
 #define OS_PTRAUTH_SIGNED_PTR(type) __ptrauth(ptrauth_key_process_independent_data, 1, ptrauth_string_discriminator(type))
-#define OS_PTRAUTH_SIGNED_PTR_AUTH_NULL(type) __ptrauth(ptrauth_key_process_independent_data, 1, ptrauth_string_discriminator(type), "authenticates-null-values")
+#define OS_PTRAUTH_SIGNED_PTR_AUTH_NULL(type) __ptrauth(ptrauth_key_process_independent_data, 1, ptrauth_string_discriminator(type))
 #define OS_PTRAUTH_DISCRIMINATOR(str) ptrauth_string_discriminator(str)
 #define __ptrauth_only
 #else //  __has_feature(ptrauth_calls)
 #define OS_PTRAUTH_SIGNED_PTR(type)
 #define OS_PTRAUTH_SIGNED_PTR_AUTH_NULL(type)
-#define OS_PTRAUTH_DISCRIMINATOR(str) 0
+#define OS_PTRAUTH_DISCRIMINATOR(str) 0ULL
 #define __ptrauth_only __unused
 #endif // __has_feature(ptrauth_calls)
 #endif // KERNEL

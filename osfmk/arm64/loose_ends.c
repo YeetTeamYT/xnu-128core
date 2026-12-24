@@ -1006,3 +1006,32 @@ apply_func_phys(
 
 	return func((void*)phystokv(dst64), bytes, arg);
 }
+
+#if defined(KERNEL_INTEGRITY_KTRR) || defined(KERNEL_INTEGRITY_CTRR) || defined(KERNEL_INTEGRITY_PV_CTRR)
+/* Non-Apple stand-ins for the omitted AMCC/CTRR implementation. */
+vm_offset_t rorgn_begin = 0;
+vm_offset_t rorgn_end = 0;
+
+bool
+rorgn_contains(vm_offset_t addr, vm_size_t size, bool defval)
+{
+	(void)addr; (void)size;
+	return defval;
+}
+
+void rorgn_lockdown(void) { }
+void rorgn_stash_range(void) { }
+void rorgn_validate_core(void) { }
+#endif
+
+void
+CleanPoC_DcacheRegion_Force_nopreempt(vm_offset_t va, size_t length)
+{
+	(void)va; (void)length;
+}
+
+void
+CleanPoC_DcacheRegion_Force_nopreempt_nohid(vm_offset_t va, size_t length)
+{
+	(void)va; (void)length;
+}

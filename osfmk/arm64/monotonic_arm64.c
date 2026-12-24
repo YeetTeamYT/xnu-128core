@@ -819,7 +819,7 @@ uncmon_get_pmi_mask(unsigned int monid)
 	uint64_t pmi_mask = uncore_pmi_mask;
 
 #if UNCORE_PER_CLUSTER
-	pmi_mask &= topology_info->clusters[monid].cpu_mask;
+	pmi_mask &= (uint64_t)topology_info->clusters[monid].cpu_mask;
 #else /* UNCORE_PER_CLUSTER */
 #pragma unused(monid)
 #endif /* !UNCORE_PER_CLUSTER */
@@ -1055,7 +1055,8 @@ uncore_add(struct monotonic_config *config, uint32_t *ctr_out)
 #else /* UNCORE_PER_CLUSTER */
 		const unsigned int shift = 0;
 #endif /* !UNCORE_PER_CLUSTER */
-		uncore_config.uc_cpu_masks[i].uccm_masks[ctr] = (uint16_t)(cpu_mask >> shift);
+		uint64_t shifted_mask = (shift >= 64) ? 0 : (cpu_mask >> shift);
+		uncore_config.uc_cpu_masks[i].uccm_masks[ctr] = (uint16_t)shifted_mask;
 	}
 
 	*ctr_out = ctr;

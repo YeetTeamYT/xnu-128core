@@ -596,8 +596,8 @@ extern kern_return_t(pmap_attribute)(           /* Get/Set special memory
  *	by the hardware.
  */
 struct pfc {
-	long    pfc_cpus;
-	long    pfc_invalid_global;
+	unsigned __int128 pfc_cpus;
+	unsigned __int128 pfc_invalid_global;
 };
 
 typedef struct pfc      pmap_flush_context;

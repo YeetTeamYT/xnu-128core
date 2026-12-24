@@ -2906,8 +2906,9 @@ pmap_flush(
 				}
 				orig_acks = NMIPI_acks;
 				NMIPI_panic(cpus_to_respond, TLB_FLUSH_TIMEOUT);
-				panic("Uninterruptible processor(s): CPU bitmap: 0x%llx, NMIPI acks: 0x%lx, now: 0x%lx, deadline: %llu",
-				    cpus_to_respond, orig_acks, NMIPI_acks, deadline);
+				panic("Uninterruptible processor(s): CPU bitmap: 0x%llx%016llx, NMIPI acks: 0x%lx, now: 0x%lx, deadline: %llu",
+				    (uint64_t)(cpus_to_respond >> 64), (uint64_t)cpus_to_respond,
+				    orig_acks, NMIPI_acks, deadline);
 			}
 		}
 	}
@@ -3119,8 +3120,9 @@ pmap_flush_tlbs(pmap_t  pmap, vm_map_offset_t startv, vm_map_offset_t endv, int 
 				uint64_t tstamp1 = mach_absolute_time();
 				NMIPI_panic(cpus_to_respond, TLB_FLUSH_TIMEOUT);
 				uint64_t tstamp2 = mach_absolute_time();
-				panic("IPI timeout, unresponsive CPU bitmap: 0x%llx, NMIPI acks: 0x%lx, now: 0x%lx, deadline: %llu, pre-NMIPI time: 0x%llx, current: 0x%llx, global: %d",
-				    cpus_to_respond, orig_acks, NMIPI_acks, deadline, tstamp1, tstamp2, need_global_flush);
+				panic("IPI timeout, unresponsive CPU bitmap: 0x%llx%016llx, NMIPI acks: 0x%lx, now: 0x%lx, deadline: %llu, pre-NMIPI time: 0x%llx, current: 0x%llx, global: %d",
+				    (uint64_t)(cpus_to_respond >> 64), (uint64_t)cpus_to_respond,
+				    orig_acks, NMIPI_acks, deadline, tstamp1, tstamp2, need_global_flush);
 			}
 		}
 	}

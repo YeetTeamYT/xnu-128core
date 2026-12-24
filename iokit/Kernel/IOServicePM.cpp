@@ -507,12 +507,23 @@ IOService::PMinit( void )
 		assert(fDriverCallEntry);
 
 		// Check for powerChangeDone override.
+#if defined(HAS_APPLE_PAC) && !__has_builtin(__builtin_load_member_function_pointer)
+		{
+			void *const *vt1 = (void *const *)ptrauth_strip(*(void *const *)getResourceService(), ptrauth_key_cxx_vtable_pointer);
+			void *const *vt2 = (void *const *)ptrauth_strip(*(void *const *)this, ptrauth_key_cxx_vtable_pointer);
+			if (ptrauth_strip(vt1[0x878 / sizeof(void *)], ptrauth_key_function_pointer) !=
+			    ptrauth_strip(vt2[0x878 / sizeof(void *)], ptrauth_key_function_pointer)) {
+				fPCDFunctionOverride = true;
+			}
+		}
+#else
 		if (OSMemberFunctionCast(void (*)(void),
 		    getResourceService(), &IOService::powerChangeDone) !=
 		    OSMemberFunctionCast(void (*)(void),
 		    this, &IOService::powerChangeDone)) {
 			fPCDFunctionOverride = true;
 		}
+#endif
 
 #if PM_VARS_SUPPORT
 		IOPMprot * prot = new IOPMprot;
@@ -1346,6 +1357,19 @@ IOService::handleRegisterPowerDriver( IOPMRequest * request )
 
 		root = getPlatform()->getProvider();
 		assert(root);
+#if defined(HAS_APPLE_PAC) && !__has_builtin(__builtin_load_member_function_pointer)
+		bool pmOverride = false;
+		if (root) {
+			void *const *vtRoot = (void *const *)ptrauth_strip(*(void *const *)root, ptrauth_key_cxx_vtable_pointer);
+			void *const *vtThis = (void *const *)ptrauth_strip(*(void *const *)this, ptrauth_key_cxx_vtable_pointer);
+			pmOverride =
+			    (ptrauth_strip(vtRoot[0x840 / sizeof(void *)], ptrauth_key_function_pointer) !=
+			     ptrauth_strip(vtThis[0x840 / sizeof(void *)], ptrauth_key_function_pointer)) ||
+			    (ptrauth_strip(vtRoot[0x838 / sizeof(void *)], ptrauth_key_function_pointer) !=
+			     ptrauth_strip(vtThis[0x838 / sizeof(void *)], ptrauth_key_function_pointer));
+		}
+		if (!root || pmOverride) {
+#else
 		if (!root ||
 		    ((OSMemberFunctionCast(void (*)(void),
 		    root, &IOService::powerStateDidChangeTo)) !=
@@ -1355,6 +1379,7 @@ IOService::handleRegisterPowerDriver( IOPMRequest * request )
 		    root, &IOService::powerStateWillChangeTo)) !=
 		    ((OSMemberFunctionCast(void (*)(void),
 		    this, &IOService::powerStateWillChangeTo))))) {
+#endif
 			if (fInterestedDrivers->findItem(powerDriver) == NULL) {
 				PM_LOCK();
 				fInterestedDrivers->appendNewInformee(powerDriver);

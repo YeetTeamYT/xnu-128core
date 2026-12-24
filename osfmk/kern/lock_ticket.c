@@ -90,7 +90,12 @@ uint32_t ticket_lock_spins = DEFAULT_TICKET_LOOPS;
  * Current ticket size limit--tickets can be trivially expanded
  * to 16-bits if needed
  */
-static_assert(MAX_CPUS < (256 / HW_LCK_TICKET_LOCK_INCREMENT));
+/*
+ * The 8-bit ticket counters provide 256 / HW_LCK_TICKET_LOCK_INCREMENT distinct
+ * ticket values (128 for the PV ticket encoding), so up to that many CPUs fit
+ * exactly in the ticket space.
+ */
+static_assert(MAX_CPUS <= (256 / HW_LCK_TICKET_LOCK_INCREMENT));
 static_assert(sizeof(hw_lck_ticket_t) == 4);
 static_assert(offsetof(hw_lck_ticket_t, tcurnext) == 2);
 static_assert(offsetof(hw_lck_ticket_t, cticket) == 2);

@@ -1299,8 +1299,9 @@ mp_cpus_call_wait(boolean_t     intrs_enabled,
 
 			cpus_unresponsive = cpus_called & ~(*cpus_responded);
 			NMIPI_panic(cpus_unresponsive, CROSSCALL_TIMEOUT);
-			panic("mp_cpus_call_wait() timeout, cpus: 0x%llx",
-			    cpus_unresponsive);
+			panic("mp_cpus_call_wait() timeout, cpus: 0x%llx%016llx",
+			    (uint64_t)(cpus_unresponsive >> 64),
+			    (uint64_t)cpus_unresponsive);
 		}
 	}
 }

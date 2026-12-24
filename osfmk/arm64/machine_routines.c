@@ -1130,13 +1130,17 @@ ml_parse_cpu_topology(void)
 	DTEntry entry, child __unused;
 	OpaqueDTEntryIterator iter;
 	uint32_t cpu_boot_arg = MAX_CPUS;
-	uint64_t cpumask_boot_arg = ULLONG_MAX;
+	cpumap_t cpumask_boot_arg = ~(cpumap_t)0;
+	uint64_t cpumask_boot_arg_value = ULLONG_MAX;
 	int err;
 
 	int64_t cluster_phys_to_logical[MAX_CPU_CLUSTER_PHY_ID + 1];
 	int64_t cluster_max_cpu_phys_id[MAX_CPU_CLUSTER_PHY_ID + 1];
 	const boolean_t cpus_boot_arg_present = PE_parse_boot_argn("cpus", &cpu_boot_arg, sizeof(cpu_boot_arg));
-	const boolean_t cpumask_boot_arg_present = PE_parse_boot_argn("cpumask", &cpumask_boot_arg, sizeof(cpumask_boot_arg));
+	const boolean_t cpumask_boot_arg_present = PE_parse_boot_argn("cpumask", &cpumask_boot_arg_value, sizeof(cpumask_boot_arg_value));
+	if (cpumask_boot_arg_present) {
+		cpumask_boot_arg = cpumask_boot_arg_value;
+	}
 
 	// The cpus=N and cpumask=N boot args cannot be used simultaneously. Flag this
 	// so that we trigger a panic later in the boot process, once serial is enabled.
@@ -1271,7 +1275,7 @@ ml_parse_cpu_topology(void)
 		cpu->cluster_core_id = (int)ml_readprop(child, "cluster-core-id", MPIDR_CPU_ID(cpu->phys_id));
 
 		cluster->num_cpus++;
-		cluster->cpu_mask |= 1ULL << cpu->cpu_id;
+		cluster->cpu_mask |= CPUMAP_BIT(cpu->cpu_id);
 
 		if (is_boot_cpu) {
 			assert(topology_info.boot_cpu == NULL);

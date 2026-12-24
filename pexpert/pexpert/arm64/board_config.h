@@ -54,7 +54,7 @@
 
 
 #define MAX_L2_CLINE                   7
-#define MAX_CPUS                       20
+#define MAX_CPUS                       128
 #define MAX_CPU_CLUSTERS               6
 #define MAX_CPU_CLUSTER_PHY_ID         10
 #define HAS_IOA                        1
@@ -78,7 +78,7 @@
 #include <pexpert/arm64/H14.h>
 
 #define MAX_L2_CLINE                   7
-#define MAX_CPUS                       24
+#define MAX_CPUS                       128
 #define MAX_CPU_CLUSTERS               6
 #define MAX_CPU_CLUSTER_PHY_ID         10
 #define HAS_IOA                        1
@@ -111,7 +111,7 @@
 #include <pexpert/arm64/H13.h>
 
 #define MAX_L2_CLINE                   7
-#define MAX_CPUS                       8
+#define MAX_CPUS                       128
 #define MAX_CPU_CLUSTERS               2
 
 #define PMAP_CS                        1
@@ -125,7 +125,7 @@
 #include <pexpert/arm64/H13.h>
 
 #define MAX_L2_CLINE                   7
-#define MAX_CPUS                       8
+#define MAX_CPUS                       128
 #define MAX_CPU_CLUSTERS               2
 
 #define PMAP_CS                        1
@@ -140,7 +140,7 @@
 #include <pexpert/arm64/H14.h>
 
 #define MAX_L2_CLINE                   7
-#define MAX_CPUS                       8 /* Actually has 6 CPUs, see doc/building/xnu_build_consolidation.md for more info */
+#define MAX_CPUS                       128
 #define MAX_CPU_CLUSTERS               2
 
 #ifndef CONFIG_SPTM
@@ -159,7 +159,7 @@
 #include <pexpert/arm64/H15.h>
 
 #define MAX_L2_CLINE                   7
-#define MAX_CPUS                       8
+#define MAX_CPUS                       128
 #define MAX_CPU_CLUSTERS               2
 #define HAS_IOA                        1
 
@@ -181,7 +181,7 @@
 #include <pexpert/arm64/H16.h>
 
 #define MAX_L2_CLINE                   7
-#define MAX_CPUS                       10
+#define MAX_CPUS                       128
 #define MAX_CPU_CLUSTERS               2
 
 #ifndef CONFIG_SPTM
@@ -212,7 +212,7 @@
 #include <pexpert/arm64/H15.h>
 
 #define MAX_L2_CLINE                   7
-#define MAX_CPUS                       12
+#define MAX_CPUS                       128
 #define MAX_CPU_CLUSTERS               2
 #define HAS_IOA                        1
 
@@ -234,7 +234,7 @@
 #include <pexpert/arm64/H15.h>
 
 #define MAX_L2_CLINE                   7
-#define MAX_CPUS                       32
+#define MAX_CPUS                       128
 #define MAX_CPU_CLUSTERS               6
 #define MAX_CPU_CLUSTER_PHY_ID         10
 #define HAS_IOA                        1
@@ -255,7 +255,7 @@
 #include <pexpert/arm64/H16.h>
 
 #define MAX_L2_CLINE                   7
-#define MAX_CPUS                       16
+#define MAX_CPUS                       128
 #define MAX_CPU_CLUSTERS               3
 
 #ifndef CONFIG_SPTM
@@ -282,7 +282,7 @@
 #include <pexpert/arm64/VMAPPLE.h>
 
 #define MAX_L2_CLINE                   7
-#define MAX_CPUS                       32 /* limited by CPU copy window size and cpu checkin mask */
+#define MAX_CPUS                       128
 #define MAX_CPU_CLUSTERS               1
 
 #define CORE_NCTRS                     2
@@ -290,6 +290,7 @@
 #define USE_APPLEARMSMP                1
 
 #define NO_XNU_PLATFORM_ERROR_HANDLER  1
+#define NO_CPU_OVRD                    1
 
 
 #endif  /* ARM64_BOARD_CONFIG_VMAPPLE */

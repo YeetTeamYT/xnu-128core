@@ -67,7 +67,7 @@
 #include <i386/mp_events.h>
 #include <machine/limits.h>
 
-#define MAX_CPUS        64              /* 8 * sizeof(cpumask_t) */
+#define MAX_CPUS        128             /* 8 * sizeof(cpumask_t) */
 
 #ifndef ASSEMBLER
 #include <stdint.h>
@@ -155,19 +155,20 @@ typedef enum    {KDP_XCPU_NONE = 0xffff, KDP_CURRENT_LCPU = 0xfffe} kdp_cpu_t;
 #endif
 
 typedef uint32_t cpu_t;
-typedef volatile uint64_t cpumask_t;
+typedef volatile unsigned __int128 cpumask_t;
 
 static_assert(sizeof(cpumask_t) * CHAR_BIT >= MAX_CPUS, "cpumask_t bitvector is too small for current MAX_CPUS value");
 
 static inline cpumask_t
 cpu_to_cpumask(cpu_t cpu)
 {
-	return (cpu < MAX_CPUS) ? (1ULL << cpu) : 0;
+	return (cpu < MAX_CPUS) ? (((unsigned __int128)1) << cpu) : 0;
 }
-#define CPUMASK_ALL             0xffffffffffffffffULL
+#define CPUMASK_ALL              (~(unsigned __int128)0)
 #define CPUMASK_SELF            cpu_to_cpumask((cpu_t)cpu_number())
 #define CPUMASK_OTHERS          (CPUMASK_ALL & ~CPUMASK_SELF)
-#define CPUMASK_REAL_OTHERS     (((1ULL << real_ncpus) - 1) & ~CPUMASK_SELF)
+#define CPUMASK_REAL_OTHERS     (((real_ncpus >= MAX_CPUS) ? CPUMASK_ALL : \
+	(((unsigned __int128)1 << real_ncpus) - 1)) & ~CPUMASK_SELF)
 
 /* Initialation routing called at processor registration */
 extern void mp_cpus_call_cpu_init(int cpu);

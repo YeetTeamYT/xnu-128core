@@ -198,7 +198,7 @@
  * If thread groups are needed for x86, set this to 1
  */
 #define CONFIG_THREAD_GROUPS 0
-#define MAX_CPUS 64
+#define MAX_CPUS 128
 #define MAX_PSETS 64
 
 #ifndef ASSEMBLER

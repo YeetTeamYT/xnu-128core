@@ -2106,7 +2106,7 @@ sched_SMT_balance(processor_t cprocessor, processor_set_t cpset)
 	processor_t sprocessor;
 
 	sched_ipi_type_t ipi_type = SCHED_IPI_NONE;
-	uint64_t running_secondary_map = (cpset->cpu_state_map[PROCESSOR_RUNNING] &
+	cpumap_t running_secondary_map = (cpset->cpu_state_map[PROCESSOR_RUNNING] &
 	    ~cpset->primary_map);
 	for (int cpuid = lsb_first(running_secondary_map); cpuid >= 0; cpuid = lsb_next(running_secondary_map, cpuid)) {
 		sprocessor = processor_array[cpuid];
@@ -2276,7 +2276,7 @@ pset_commit_processor_to_new_thread(processor_set_t pset, processor_t processor,
 
 #if CONFIG_SCHED_SMT
 static bool all_available_primaries_are_running_realtime_threads(processor_set_t pset, bool include_backups);
-static bool these_processors_are_running_realtime_threads(processor_set_t pset, uint64_t these_map, bool include_backups);
+static bool these_processors_are_running_realtime_threads(processor_set_t pset, cpumap_t these_map, bool include_backups);
 #else /* !CONFIG_SCHED_SMT */
 processor_t pset_choose_processor_for_realtime_thread(processor_set_t pset, processor_t skip_processor, bool skip_spills);
 #endif /* !CONFIG_SCHED_SMT */
@@ -3248,7 +3248,7 @@ pset_cancel_deferred_dispatch(
 	 */
 
 	if ((sampled_sched_run_count == 1) && (pset->pending_deferred_AST_cpu_mask)) {
-		uint64_t dispatching_map = (pset->cpu_state_map[PROCESSOR_DISPATCHING] &
+		cpumap_t dispatching_map = (pset->cpu_state_map[PROCESSOR_DISPATCHING] &
 		    pset->pending_deferred_AST_cpu_mask &
 		    ~pset->pending_AST_URGENT_cpu_mask);
 		for (int cpuid = lsb_first(dispatching_map); cpuid >= 0; cpuid = lsb_next(dispatching_map, cpuid)) {
@@ -4644,8 +4644,8 @@ choose_processor_smt(
 				 * the "least cost idle" processor above.
 				 */
 				if ((thread->sched_pri < BASEPRI_RTQUEUES) || processor_is_fast_track_candidate_for_realtime_thread(pset, processor)) {
-					uint64_t idle_primary_map = (pset->cpu_state_map[PROCESSOR_IDLE] & pset->primary_map & pset->recommended_bitmask);
-					uint64_t non_avoided_idle_primary_map = idle_primary_map & ~pset->perfcontrol_cpu_migration_bitmask;
+					cpumap_t idle_primary_map = (pset->cpu_state_map[PROCESSOR_IDLE] & pset->primary_map & pset->recommended_bitmask);
+					cpumap_t non_avoided_idle_primary_map = idle_primary_map & ~pset->perfcontrol_cpu_migration_bitmask;
 					/*
 					 * If the rotation bitmask to force a migration is set for this core and there's an idle core that
 					 * that needn't be avoided, don't continue running on the same core.
@@ -4727,8 +4727,8 @@ choose_processor_smt(
 		/*
 		 * Choose an idle processor, in pset traversal order
 		 */
-		uint64_t idle_primary_map = (pset->cpu_state_map[PROCESSOR_IDLE] & pset->primary_map & pset->recommended_bitmask);
-		uint64_t preferred_idle_primary_map = idle_primary_map & pset->perfcontrol_cpu_preferred_bitmask;
+		cpumap_t idle_primary_map = (pset->cpu_state_map[PROCESSOR_IDLE] & pset->primary_map & pset->recommended_bitmask);
+		cpumap_t preferred_idle_primary_map = idle_primary_map & pset->perfcontrol_cpu_preferred_bitmask;
 
 		/* there shouldn't be a pending AST if the processor is idle */
 		assert((idle_primary_map & pset->pending_AST_URGENT_cpu_mask) == 0);
@@ -4750,7 +4750,7 @@ choose_processor_smt(
 		 * Look at the cores that don't need to be avoided next.
 		 */
 		if (pset->perfcontrol_cpu_migration_bitmask != 0) {
-			uint64_t non_avoided_idle_primary_map = idle_primary_map & ~pset->perfcontrol_cpu_migration_bitmask;
+			cpumap_t non_avoided_idle_primary_map = idle_primary_map & ~pset->perfcontrol_cpu_migration_bitmask;
 			cpuid = lsb_next(non_avoided_idle_primary_map, pset->cpu_preferred_last_chosen);
 			if (cpuid < 0) {
 				cpuid = lsb_first(non_avoided_idle_primary_map);
@@ -4776,7 +4776,7 @@ choose_processor_smt(
 		 * with lower priority/etc.
 		 */
 
-		uint64_t active_map = ((pset->cpu_state_map[PROCESSOR_RUNNING] | pset->cpu_state_map[PROCESSOR_DISPATCHING]) &
+		cpumap_t active_map = ((pset->cpu_state_map[PROCESSOR_RUNNING] | pset->cpu_state_map[PROCESSOR_DISPATCHING]) &
 		    pset->recommended_bitmask &
 		    ~pset->pending_AST_URGENT_cpu_mask);
 
@@ -4786,7 +4786,7 @@ choose_processor_smt(
 
 		active_map = bit_ror64(active_map, (pset->last_chosen + 1));
 		for (int rotid = lsb_first(active_map); rotid >= 0; rotid = lsb_next(active_map, rotid)) {
-			cpuid = ((rotid + pset->last_chosen + 1) & 63);
+			cpuid = ((rotid + pset->last_chosen + 1) & (CPUMAP_BITS - 1));
 			processor = processor_array[cpuid];
 
 			integer_t cpri = processor->current_pri;
@@ -4817,7 +4817,7 @@ choose_processor_smt(
 		 * For SMT configs, these idle secondary processors must have active primary. Otherwise
 		 * the idle primary would have short-circuited the loop above
 		 */
-		uint64_t idle_secondary_map = (pset->cpu_state_map[PROCESSOR_IDLE] &
+		cpumap_t idle_secondary_map = (pset->cpu_state_map[PROCESSOR_IDLE] &
 		    ~pset->primary_map &
 		    pset->recommended_bitmask);
 
@@ -5035,8 +5035,8 @@ choose_processor(
 				 * the "least cost idle" processor above.
 				 */
 				if ((thread->sched_pri < BASEPRI_RTQUEUES) || processor_is_fast_track_candidate_for_realtime_thread(pset, processor)) {
-					uint64_t idle_map = (pset->cpu_state_map[PROCESSOR_IDLE] & pset->recommended_bitmask);
-					uint64_t non_avoided_idle_map = idle_map & ~pset->perfcontrol_cpu_migration_bitmask;
+					cpumap_t idle_map = (pset->cpu_state_map[PROCESSOR_IDLE] & pset->recommended_bitmask);
+					cpumap_t non_avoided_idle_map = idle_map & ~pset->perfcontrol_cpu_migration_bitmask;
 					/*
 					 * If the rotation bitmask to force a migration is set for this core and there's an idle core that
 					 * that needn't be avoided, don't continue running on the same core.
@@ -5108,8 +5108,8 @@ choose_processor(
 		/*
 		 * Choose an idle processor, in pset traversal order
 		 */
-		uint64_t idle_map = (pset->cpu_state_map[PROCESSOR_IDLE] & pset->recommended_bitmask);
-		uint64_t preferred_idle_map = idle_map & pset->perfcontrol_cpu_preferred_bitmask;
+		cpumap_t idle_map = (pset->cpu_state_map[PROCESSOR_IDLE] & pset->recommended_bitmask);
+		cpumap_t preferred_idle_map = idle_map & pset->perfcontrol_cpu_preferred_bitmask;
 
 		/* there shouldn't be a pending AST if the processor is idle */
 		assert((idle_map & pset->pending_AST_URGENT_cpu_mask) == 0);
@@ -5131,7 +5131,7 @@ choose_processor(
 		 * Look at the cores that don't need to be avoided next.
 		 */
 		if (pset->perfcontrol_cpu_migration_bitmask != 0) {
-			uint64_t non_avoided_idle_map = idle_map & ~pset->perfcontrol_cpu_migration_bitmask;
+			cpumap_t non_avoided_idle_map = idle_map & ~pset->perfcontrol_cpu_migration_bitmask;
 			cpuid = lsb_next(non_avoided_idle_map, pset->cpu_preferred_last_chosen);
 			if (cpuid < 0) {
 				cpuid = lsb_first(non_avoided_idle_map);
@@ -5157,7 +5157,7 @@ choose_processor(
 		 * with lower priority/etc.
 		 */
 
-		uint64_t active_map = ((pset->cpu_state_map[PROCESSOR_RUNNING] | pset->cpu_state_map[PROCESSOR_DISPATCHING]) &
+		cpumap_t active_map = ((pset->cpu_state_map[PROCESSOR_RUNNING] | pset->cpu_state_map[PROCESSOR_DISPATCHING]) &
 		    pset->recommended_bitmask &
 		    ~pset->pending_AST_URGENT_cpu_mask);
 
@@ -5167,7 +5167,7 @@ choose_processor(
 
 		active_map = bit_ror64(active_map, (pset->last_chosen + 1));
 		for (int rotid = lsb_first(active_map); rotid >= 0; rotid = lsb_next(active_map, rotid)) {
-			cpuid = ((rotid + pset->last_chosen + 1) & 63);
+			cpuid = ((rotid + pset->last_chosen + 1) & (CPUMAP_BITS - 1));
 			processor = processor_array[cpuid];
 
 			integer_t cpri = processor->current_pri;
@@ -7205,7 +7205,7 @@ sched_compute_requested_powered_cores()
 			 * If we're somehow trying to disable all CPUs,
 			 * force online the lowest numbered CPU.
 			 */
-			online_cores_goal = BIT(lsb_first(pcs.pcs_managed_cores));
+			online_cores_goal = CPUMAP_BIT(lsb_first(pcs.pcs_managed_cores));
 		}
 
 #if RHODES_CLUSTER_POWERDOWN_WORKAROUND
@@ -7302,7 +7302,7 @@ sched_processor_exit_user(processor_t processor)
 		goto unlock;
 	}
 
-	if ((pcs.pcs_recommended_cores & pcs.pcs_effective.pcs_online_cores) == BIT(processor->cpu_id)) {
+	if ((pcs.pcs_recommended_cores & pcs.pcs_effective.pcs_online_cores) == CPUMAP_BIT(processor->cpu_id)) {
 		/* This is the last available core, can't shut it down. */
 		result = KERN_RESOURCE_SHORTAGE;
 		goto unlock;
@@ -7733,7 +7733,7 @@ resume_cluster_powerdown_locked(bool for_sleep)
 	splx(s);
 }
 
-static uint64_t
+static cpumap_t
 die_and_cluster_to_cpu_mask(
 	__unused unsigned int die_id,
 	__unused unsigned int die_cluster_id)
@@ -7766,7 +7766,7 @@ die_and_cluster_to_cpu_mask(
 void
 sched_enable_acc_rail(unsigned int die_id, unsigned int die_cluster_id)
 {
-	uint64_t core_mask = die_and_cluster_to_cpu_mask(die_id, die_cluster_id);
+	cpumap_t core_mask = die_and_cluster_to_cpu_mask(die_id, die_cluster_id);
 
 	lck_mtx_lock(&cluster_powerdown_lock);
 
@@ -7810,7 +7810,7 @@ sched_enable_acc_rail(unsigned int die_id, unsigned int die_cluster_id)
 void
 sched_disable_acc_rail(unsigned int die_id, unsigned int die_cluster_id)
 {
-	uint64_t core_mask = die_and_cluster_to_cpu_mask(die_id, die_cluster_id);
+	cpumap_t core_mask = die_and_cluster_to_cpu_mask(die_id, die_cluster_id);
 
 	spl_t s = splsched();
 	simple_lock(&sched_available_cores_lock, LCK_GRP_NULL);
@@ -8012,7 +8012,7 @@ int         perfcontrol_failsafe_pid;
 uint64_t    perfcontrol_failsafe_tid;
 uint64_t    perfcontrol_failsafe_thread_timer_at_start;
 uint64_t    perfcontrol_failsafe_thread_timer_last_seen;
-uint64_t    perfcontrol_failsafe_recommended_at_trigger;
+cpumap_t    perfcontrol_failsafe_recommended_at_trigger;
 
 /*
  * Perf controller calls here to update the recommended core bitmask.
@@ -8220,8 +8220,8 @@ sched_recommended_cores_maintenance(void)
 
 	uint64_t thread_usage       = perfcontrol_failsafe_thread_timer_last_seen -
 	    perfcontrol_failsafe_thread_timer_at_start;
-	uint64_t rec_cores_before   = perfcontrol_failsafe_recommended_at_trigger;
-	uint64_t rec_cores_after    = pcs.pcs_requested_recommended_clpc;
+	cpumap_t rec_cores_before   = perfcontrol_failsafe_recommended_at_trigger;
+	cpumap_t rec_cores_after    = pcs.pcs_requested_recommended_clpc;
 	uint64_t failsafe_duration  = ctime - perfcontrol_failsafe_activation_time;
 	strlcpy(p_name, perfcontrol_failsafe_name, sizeof(p_name));
 
@@ -8254,9 +8254,10 @@ out:
 		printf("recommended core failsafe kicked in for %lld ms "
 		    "likely due to %s[%d] thread 0x%llx spending "
 		    "%lld ms on cpu at realtime priority - "
-		    "new recommendation: 0x%llx -> 0x%llx\n",
+		    "new recommendation: 0x%llx%016llx -> 0x%llx%016llx\n",
 		    failsafe_duration_ms, p_name, pid, tid, thread_usage_ms,
-		    rec_cores_before, rec_cores_after);
+		    (uint64_t)(rec_cores_before >> 64), (uint64_t)rec_cores_before,
+		    (uint64_t)(rec_cores_after >> 64), (uint64_t)rec_cores_after);
 	}
 }
 
@@ -8278,7 +8279,7 @@ sched_all_cpus_offline(void)
 void
 sched_assert_not_last_online_cpu(__assert_only int cpu_id)
 {
-	assertf(pcs.pcs_effective.pcs_online_cores != BIT(cpu_id),
+	assertf(pcs.pcs_effective.pcs_online_cores != CPUMAP_BIT(cpu_id),
 	    "attempting to shut down the last online CPU!");
 }
 
@@ -8477,15 +8478,17 @@ sched_mark_processor_offline(processor_t processor, bool is_final_system_sleep)
 		 * Force recommend another CPU if this is the last one.
 		 */
 
-		if ((pcs.pcs_effective.pcs_online_cores & pcs.pcs_recommended_cores) == BIT(processor->cpu_id)) {
-			sched_update_recommended_cores_locked(REASON_SYSTEM, BIT(processor->cpu_id));
+		if ((pcs.pcs_effective.pcs_online_cores & pcs.pcs_recommended_cores) == CPUMAP_BIT(processor->cpu_id)) {
+			sched_update_recommended_cores_locked(REASON_SYSTEM, CPUMAP_BIT(processor->cpu_id));
 		}
 
 		/* If we're still the last one, something went wrong. */
-		if ((pcs.pcs_effective.pcs_online_cores & pcs.pcs_recommended_cores) == BIT(processor->cpu_id)) {
-			panic("shutting down the last available core! online: 0x%llx rec: 0x%llxx",
-			    pcs.pcs_effective.pcs_online_cores,
-			    pcs.pcs_recommended_cores);
+		if ((pcs.pcs_effective.pcs_online_cores & pcs.pcs_recommended_cores) == CPUMAP_BIT(processor->cpu_id)) {
+			panic("shutting down the last available core! online: 0x%llx%016llx rec: 0x%llx%016llx",
+			    (uint64_t)(pcs.pcs_effective.pcs_online_cores >> 64),
+			    (uint64_t)pcs.pcs_effective.pcs_online_cores,
+			    (uint64_t)(pcs.pcs_recommended_cores >> 64),
+			    (uint64_t)pcs.pcs_recommended_cores);
 		}
 	}
 
@@ -8567,8 +8570,12 @@ sched_update_recommended_cores_locked(processor_reason_t reason,
 			last_resort = lsb_first(pcs.pcs_effective.pcs_online_cores & ~core_going_offline);
 
 			if (last_resort == -1) {
-				panic("%s> no last resort cpu found: 0x%llx 0x%llx",
-				    __func__, pcs.pcs_effective.pcs_online_cores, core_going_offline);
+				panic("%s> no last resort cpu found: 0x%llx%016llx 0x%llx%016llx",
+				    __func__,
+				    (uint64_t)(pcs.pcs_effective.pcs_online_cores >> 64),
+				    (uint64_t)pcs.pcs_effective.pcs_online_cores,
+				    (uint64_t)(core_going_offline >> 64),
+				    (uint64_t)core_going_offline);
 			}
 		}
 
@@ -9085,11 +9092,11 @@ sched_perfcontrol_sfi_set_utility_offtime(uint64_t offtime_usecs)
 static void
 sched_edge_pset_running_higher_bucket(processor_set_t pset, uint32_t *running_higher)
 {
-	bitmap_t *active_map = &pset->cpu_state_map[PROCESSOR_RUNNING];
+	cpumap_t active_map = pset->cpu_state_map[PROCESSOR_RUNNING];
 	bzero(running_higher, sizeof(uint32_t) * TH_BUCKET_SCHED_MAX);
 
 	/* Count the running threads per bucket */
-	for (int cpu = bitmap_first(active_map, MAX_CPUS); cpu >= 0; cpu = bitmap_next(active_map, cpu)) {
+	for (int cpu = lsb_first(active_map); cpu >= 0; cpu = lsb_next(active_map, cpu)) {
 		sched_bucket_t cpu_bucket = os_atomic_load(&pset->cpu_running_buckets[cpu], relaxed);
 		/* Don't count idle threads */
 		if (cpu_bucket < TH_BUCKET_SCHED_MAX) {
@@ -9309,7 +9316,7 @@ all_available_primaries_are_running_realtime_threads(processor_set_t pset, bool 
 
 /* pset is locked */
 static bool
-these_processors_are_running_realtime_threads(processor_set_t pset, uint64_t these_map, bool include_backups)
+these_processors_are_running_realtime_threads(processor_set_t pset, cpumap_t these_map, bool include_backups)
 {
 	int nbackup_cpus = 0;
 

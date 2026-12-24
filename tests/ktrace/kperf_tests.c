@@ -22,7 +22,7 @@
 
 
 
-#define MAX_CPUS    64
+#define MAX_CPUS    128
 #define MAX_THREADS 64
 
 volatile static bool running_threads = true;

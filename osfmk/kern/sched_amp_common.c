@@ -118,7 +118,7 @@ pset_signal_spill(processor_set_t pset, int spilled_thread_priority)
 	processor_t processor;
 	sched_ipi_type_t ipi_type = SCHED_IPI_NONE;
 
-	uint64_t idle_map = pset->recommended_bitmask & pset->cpu_state_map[PROCESSOR_IDLE];
+	cpumap_t idle_map = pset->recommended_bitmask & pset->cpu_state_map[PROCESSOR_IDLE];
 	for (int cpuid = lsb_first(idle_map); cpuid >= 0; cpuid = lsb_next(idle_map, cpuid)) {
 		processor = processor_array[cpuid];
 		if (bit_set_if_clear(pset->pending_spill_cpu_mask, processor->cpu_id)) {
@@ -143,7 +143,7 @@ pset_signal_spill(processor_set_t pset, int spilled_thread_priority)
 
 	processor_t ast_processor = NULL;
 	ast_t preempt = AST_NONE;
-	uint64_t running_map = pset->recommended_bitmask & pset->cpu_state_map[PROCESSOR_RUNNING];
+	cpumap_t running_map = pset->recommended_bitmask & pset->cpu_state_map[PROCESSOR_RUNNING];
 	for (int cpuid = lsb_first(running_map); cpuid >= 0; cpuid = lsb_next(running_map, cpuid)) {
 		processor = processor_array[cpuid];
 		if (processor->current_recommended_pset_type == PSET_AMP_P) {
@@ -198,7 +198,7 @@ pset_should_accept_spilled_thread(processor_set_t pset, int spilled_thread_prior
 		return true;
 	}
 
-	uint64_t cpu_map = (pset->recommended_bitmask & pset->cpu_state_map[PROCESSOR_RUNNING]);
+	cpumap_t cpu_map = (pset->recommended_bitmask & pset->cpu_state_map[PROCESSOR_RUNNING]);
 
 	for (int cpuid = lsb_first(cpu_map); cpuid >= 0; cpuid = lsb_next(cpu_map, cpuid)) {
 		processor_t processor = processor_array[cpuid];
@@ -327,10 +327,10 @@ sched_amp_balance(processor_t cprocessor, processor_set_t cpset)
 	pset_lock(pset);
 
 	processor_t eprocessor;
-	uint64_t ast_processor_map = 0;
+	cpumap_t ast_processor_map = 0;
 
 	sched_ipi_type_t ipi_type[MAX_CPUS] = {SCHED_IPI_NONE};
-	uint64_t running_map = pset->cpu_state_map[PROCESSOR_RUNNING];
+	cpumap_t running_map = pset->cpu_state_map[PROCESSOR_RUNNING];
 	for (int cpuid = lsb_first(running_map); cpuid >= 0; cpuid = lsb_next(running_map, cpuid)) {
 		eprocessor = processor_array[cpuid];
 		if ((eprocessor->current_pri < BASEPRI_RTQUEUES) &&
@@ -367,13 +367,13 @@ sched_amp_bounce_thread_group_from_ecores(processor_set_t pset, struct thread_gr
 	}
 
 	assert(pset->pset_cluster_type == PSET_AMP_E);
-	uint64_t ast_processor_map = 0;
+	cpumap_t ast_processor_map = 0;
 	sched_ipi_type_t ipi_type[MAX_CPUS] = {SCHED_IPI_NONE};
 
 	spl_t s = splsched();
 	pset_lock(pset);
 
-	uint64_t running_map = pset->cpu_state_map[PROCESSOR_RUNNING];
+	cpumap_t running_map = pset->cpu_state_map[PROCESSOR_RUNNING];
 	for (int cpuid = lsb_first(running_map); cpuid >= 0; cpuid = lsb_next(running_map, cpuid)) {
 		processor_t eprocessor = processor_array[cpuid];
 		if (eprocessor->current_thread_group == tg) {

@@ -4386,7 +4386,7 @@ sched_edge_foreign_running_thread_available(processor_set_t pset)
 			continue;
 		}
 
-		uint64_t running_foreign_bitmap = target_pset->cpu_state_map[PROCESSOR_RUNNING] & target_pset->cpu_running_foreign;
+		cpumap_t running_foreign_bitmap = target_pset->cpu_state_map[PROCESSOR_RUNNING] & target_pset->cpu_running_foreign;
 		for (int cpu_foreign = bit_first(running_foreign_bitmap); cpu_foreign >= 0; cpu_foreign = bit_next(running_foreign_bitmap, cpu_foreign)) {
 			if (!sched_edge_cpu_running_foreign_shared_rsrc_available(target_pset, cpu_foreign, pset)) {
 				continue;
@@ -4595,12 +4595,22 @@ sched_edge_shared_rsrc_migrate_possible(thread_t thread, processor_set_t preferr
  * operations at other callsites to win the race.
  */
 typedef unsigned __int128 sched_edge_stp_registry_t;
-_Atomic sched_edge_stp_registry_t sched_edge_stir_the_pot_global_registry = 0LL;
+/*
+ * Each core needs SESTP_BITS_PER_CORE bits, and a single 128-bit atomic word
+ * can hold 64 cores.  Split the registry into as many atomic words as needed
+ * to cover MAX_CPUS cores.
+ */
 #define SESTP_BITS_PER_CORE (2)
-#define SESTP_BIT_POS(cpu_id) ((sched_edge_stp_registry_t)(cpu_id * SESTP_BITS_PER_CORE))
+#define SESTP_CORES_PER_WORD (64)
+#define SESTP_WORD_COUNT (((MAX_CPUS) + SESTP_CORES_PER_WORD - 1) / SESTP_CORES_PER_WORD)
+#define SESTP_WORD_INDEX(cpu_id) ((cpu_id) / SESTP_CORES_PER_WORD)
+#define SESTP_BIT_POS(cpu_id) ((sched_edge_stp_registry_t)(((cpu_id) % SESTP_CORES_PER_WORD) * SESTP_BITS_PER_CORE))
 #define SESTP_MASK(cpu_id) ((sched_edge_stp_registry_t)mask(SESTP_BITS_PER_CORE) << SESTP_BIT_POS(cpu_id))
-static_assert((SESTP_BITS_PER_CORE * MAX_CPUS) <= (sizeof(sched_edge_stp_registry_t) * 8),
-    "Global registry must fit per-core bits for each core");
+static_assert((SESTP_BITS_PER_CORE * SESTP_CORES_PER_WORD) <= (sizeof(sched_edge_stp_registry_t) * 8),
+    "Global registry word must fit per-core bits for each core");
+static_assert(SESTP_WORD_COUNT >= 1, "Global registry must have at least one word");
+
+static _Atomic sched_edge_stp_registry_t sched_edge_stir_the_pot_global_registry[SESTP_WORD_COUNT];
 
 #define SESTP_EXTRACT_STATE(registry, cpu_id) ((registry >> SESTP_BIT_POS(cpu_id)) & mask(SESTP_BITS_PER_CORE))
 #define SESTP_SET_STATE(registry, cpu_id, state) ((registry & ~SESTP_MASK(cpu_id)) | ((sched_edge_stp_registry_t)state << SESTP_BIT_POS(cpu_id)))
@@ -4617,8 +4627,8 @@ static_assert(SCHED_EDGE_STP_MAX <= mask(SESTP_BITS_PER_CORE),
 #error "Expecting CAS implementation of os_atomic_rmw_loop()"
 #endif /* OS_ATOMIC_USE_LLSC */
 
-static cpumap_t sched_edge_p_core_map = 0ULL;
-static cpumap_t sched_edge_non_p_core_map = 0ULL;
+static _Atomic cpumap_t sched_edge_p_core_map = 0ULL;
+static _Atomic cpumap_t sched_edge_non_p_core_map = 0ULL;
 
 /*
  * In order to reduce the chance of picking the same CPUs over
@@ -4656,10 +4666,10 @@ sched_edge_stir_the_pot_try_trigger_swap(thread_t thread)
 	cpumap_t swap_candidates_map;
 	uint64_t offset;
 	if (sched_edge_stir_the_pot_core_type_is_desired(self_processor->processor_set)) {
-		swap_candidates_map = sched_edge_non_p_core_map;
+		swap_candidates_map = os_atomic_load_wide(&sched_edge_non_p_core_map, relaxed);
 		offset = os_atomic_inc_orig(&sched_edge_stp_selection_non_p_core_offset, relaxed);
 	} else {
-		swap_candidates_map = sched_edge_p_core_map;
+		swap_candidates_map = os_atomic_load_wide(&sched_edge_p_core_map, relaxed);
 		offset = os_atomic_inc_orig(&sched_edge_stp_selection_p_core_offset, relaxed);
 	}
 	int num_candidates = bit_count(swap_candidates_map);
@@ -4679,51 +4689,109 @@ sched_edge_stir_the_pot_try_trigger_swap(thread_t thread)
 	 * Search the registry for candidate cores of the opposite type which
 	 * have requested swap.
 	 */
-	int swap_cpu;
-	sched_edge_stp_registry_t old_registry, new_registry, intermediate_registry;
-	sched_edge_stp_state_t self_state;
-	/* BEGIN IGNORE CODESTYLE */
-	os_atomic_rmw_loop(&sched_edge_stir_the_pot_global_registry,
-	    old_registry, new_registry, relaxed, {
-		swap_cpu = -1;
-		self_state = SESTP_EXTRACT_STATE(old_registry, self_cpu);
+	int swap_cpu = -1;
+	sched_edge_stp_registry_t old_registry = 0, new_registry;
+	sched_edge_stp_state_t self_state = SCHED_EDGE_STP_NOT_WANT;
+	bool retry;
+
+	do {
+		retry = false;
+		int self_word = SESTP_WORD_INDEX(self_cpu);
+		sched_edge_stp_registry_t self_reg =
+		    os_atomic_load_wide(&sched_edge_stir_the_pot_global_registry[self_word], relaxed);
+		self_state = SESTP_EXTRACT_STATE(self_reg, self_cpu);
 		if (self_state == SCHED_EDGE_STP_PENDING) {
 			/*
 			 * Another core already initiated a swap with us, so we should
 			 * wait for that one to finish rather than initiate or request
 			 * a new one.
 			 */
-			os_atomic_rmw_loop_give_up(break);
+			swap_cpu = -1;
+			break;
 		}
+
 		/* Scan candidates */
+		int candidate_cpu = -1;
 		for (int rotid = lsb_first(swap_candidates_map); rotid != -1; rotid = lsb_next(swap_candidates_map, rotid)) {
-			int candidate_cpu = (rotid + search_start_ind) % 64; // un-rotate the bit
-			sched_edge_stp_state_t candidate_state = SESTP_EXTRACT_STATE(old_registry, candidate_cpu);
-			if (candidate_state == SCHED_EDGE_STP_REQUESTED) {
-				sched_bucket_t candidate_qos = os_atomic_load(
-				    &processor_array[candidate_cpu]->processor_set->cpu_running_buckets[candidate_cpu], relaxed);
-				if (candidate_qos == thread->th_sched_bucket) {
-					/* Found a requesting candidate of matching QoS */
-					swap_cpu = candidate_cpu;
-					break;
-				}
+			int cand = (rotid + search_start_ind) % CPUMAP_BITS; // un-rotate the bit
+			if (cand >= MAX_CPUS) {
+				continue;
+			}
+			sched_edge_stp_registry_t cand_reg =
+			    os_atomic_load_wide(&sched_edge_stir_the_pot_global_registry[SESTP_WORD_INDEX(cand)], relaxed);
+			if (SESTP_EXTRACT_STATE(cand_reg, cand) != SCHED_EDGE_STP_REQUESTED) {
+				continue;
+			}
+			sched_bucket_t candidate_qos = os_atomic_load(
+			    &processor_array[cand]->processor_set->cpu_running_buckets[cand], relaxed);
+			if (candidate_qos == thread->th_sched_bucket) {
+				/* Found a requesting candidate of matching QoS */
+				candidate_cpu = cand;
+				break;
 			}
 		}
-		if (swap_cpu == -1) {
+
+		if (candidate_cpu == -1) {
 			/* No candidates requesting swap, so mark this core as requesting */
-			intermediate_registry = SESTP_SET_STATE(old_registry, self_cpu, SCHED_EDGE_STP_REQUESTED);
-		} else {
-			/*
-			 * Mark candidate core as selected/pending for swap, and mark
-			 * current CPU as not needing a swap anymore, since we will now
-			 * start one.
-			 */
-			intermediate_registry = SESTP_SET_STATE(old_registry, self_cpu, SCHED_EDGE_STP_PENDING);
-			intermediate_registry = SESTP_SET_STATE(intermediate_registry, swap_cpu, SCHED_EDGE_STP_PENDING);
+			old_registry = self_reg;
+			os_atomic_rmw_loop(&sched_edge_stir_the_pot_global_registry[self_word],
+			    old_registry, new_registry, relaxed, {
+				self_state = SESTP_EXTRACT_STATE(old_registry, self_cpu);
+				if (self_state == SCHED_EDGE_STP_PENDING) {
+					os_atomic_rmw_loop_give_up(break);
+				}
+				new_registry = SESTP_SET_STATE(old_registry, self_cpu, SCHED_EDGE_STP_REQUESTED);
+			});
+			if (self_state == SCHED_EDGE_STP_PENDING) {
+				swap_cpu = -1;
+			}
+			break;
 		}
-		new_registry = intermediate_registry;
-	});
-	/* END IGNORE CODESTYLE */
+
+		/*
+		 * Mark this CPU as pending first, then claim the candidate.  If the
+		 * candidate is no longer requesting, restore our previous state and
+		 * retry the search.
+		 */
+		old_registry = self_reg;
+		bool self_claimed = os_atomic_rmw_loop(&sched_edge_stir_the_pot_global_registry[self_word],
+		    old_registry, new_registry, relaxed, {
+			self_state = SESTP_EXTRACT_STATE(old_registry, self_cpu);
+			if (self_state == SCHED_EDGE_STP_PENDING) {
+				os_atomic_rmw_loop_give_up(break);
+			}
+			new_registry = SESTP_SET_STATE(old_registry, self_cpu, SCHED_EDGE_STP_PENDING);
+		});
+		if (!self_claimed) {
+			swap_cpu = -1;
+			break;
+		}
+
+		int cand_word = SESTP_WORD_INDEX(candidate_cpu);
+		sched_edge_stp_registry_t cand_old, cand_new;
+		bool cand_claimed = os_atomic_rmw_loop(&sched_edge_stir_the_pot_global_registry[cand_word],
+		    cand_old, cand_new, relaxed, {
+			if (SESTP_EXTRACT_STATE(cand_old, candidate_cpu) != SCHED_EDGE_STP_REQUESTED) {
+				os_atomic_rmw_loop_give_up(break);
+			}
+			cand_new = SESTP_SET_STATE(cand_old, candidate_cpu, SCHED_EDGE_STP_PENDING);
+		});
+		if (!cand_claimed) {
+			/* Undo our pending state and retry the search */
+			sched_edge_stp_registry_t undo_old, undo_new;
+			os_atomic_rmw_loop(&sched_edge_stir_the_pot_global_registry[self_word],
+			    undo_old, undo_new, relaxed, {
+				if (SESTP_EXTRACT_STATE(undo_old, self_cpu) != SCHED_EDGE_STP_PENDING) {
+					os_atomic_rmw_loop_give_up(break);
+				}
+				undo_new = SESTP_SET_STATE(undo_old, self_cpu, self_state);
+			});
+			retry = true;
+		} else {
+			swap_cpu = candidate_cpu;
+		}
+	} while (retry);
+
 	/* Leave debug tracepoints for tracking any updates to registry state */
 	if (self_state != SCHED_EDGE_STP_PENDING) {
 		if (swap_cpu == -1) {
@@ -4738,7 +4806,7 @@ sched_edge_stir_the_pot_try_trigger_swap(thread_t thread)
 				KDBG(MACHDBG_CODE(DBG_MACH_SCHED_CLUTCH, MACH_SCHED_EDGE_STIR_THE_POT) |
 				    DBG_FUNC_END, 1, self_cpu, cpu_of_type_offset_ind, 0);
 			}
-			int swap_state = SESTP_EXTRACT_STATE(old_registry, swap_cpu);
+			int swap_state = SCHED_EDGE_STP_REQUESTED;
 			if (swap_state == SCHED_EDGE_STP_REQUESTED) {
 				/* Swap core now pending */
 				KDBG(MACHDBG_CODE(DBG_MACH_SCHED_CLUTCH, MACH_SCHED_EDGE_STIR_THE_POT) |
@@ -4795,9 +4863,10 @@ void
 sched_edge_stir_the_pot_clear_registry_entry(void)
 {
 	int self_cpu = current_processor()->cpu_id;
+	int self_word = SESTP_WORD_INDEX(self_cpu);
 	sched_edge_stp_state_t self_state;
 	sched_edge_stp_registry_t old_registry, new_registry;
-	os_atomic_rmw_loop(&sched_edge_stir_the_pot_global_registry,
+	os_atomic_rmw_loop(&sched_edge_stir_the_pot_global_registry[self_word],
 	    old_registry, new_registry, relaxed, {
 		self_state = SESTP_EXTRACT_STATE(old_registry, self_cpu);
 		if (self_state == SCHED_EDGE_STP_NOT_WANT) {
@@ -4824,9 +4893,10 @@ static inline void
 sched_edge_stir_the_pot_set_registry_entry(void)
 {
 	int self_cpu = current_processor()->cpu_id;
+	int self_word = SESTP_WORD_INDEX(self_cpu);
 	sched_edge_stp_state_t self_state;
 	sched_edge_stp_registry_t old_registry, new_registry;
-	bool newly_requested = os_atomic_rmw_loop(&sched_edge_stir_the_pot_global_registry,
+	bool newly_requested = os_atomic_rmw_loop(&sched_edge_stir_the_pot_global_registry[self_word],
 	    old_registry, new_registry, relaxed, {
 		self_state = SESTP_EXTRACT_STATE(old_registry, self_cpu);
 		if (self_state == SCHED_EDGE_STP_REQUESTED) {
@@ -5015,7 +5085,7 @@ sched_edge_thread_avoid_processor(processor_t processor, thread_t thread, ast_t 
 	 */
 	if (reason & AST_QUANTUM) {
 		if (bit_test(processor->processor_set->perfcontrol_cpu_migration_bitmask, processor->cpu_id)) {
-			uint64_t non_avoided_idle_primary_map = processor->processor_set->cpu_state_map[PROCESSOR_IDLE] & processor->processor_set->recommended_bitmask & ~processor->processor_set->perfcontrol_cpu_migration_bitmask;
+			cpumap_t non_avoided_idle_primary_map = processor->processor_set->cpu_state_map[PROCESSOR_IDLE] & processor->processor_set->recommended_bitmask & ~processor->processor_set->perfcontrol_cpu_migration_bitmask;
 			if (non_avoided_idle_primary_map != 0) {
 				return true;
 			}
@@ -5125,7 +5195,7 @@ sched_edge_balance(__unused processor_t cprocessor, processor_set_t cpset)
 	assert(cprocessor == current_processor());
 	pset_unlock(cpset);
 
-	uint64_t ast_processor_map = 0;
+	cpumap_t ast_processor_map = 0;
 	sched_ipi_type_t ipi_type[MAX_CPUS] = {SCHED_IPI_NONE};
 
 	bitmap_t *foreign_pset_bitmap = cpset->foreign_psets;
@@ -5137,7 +5207,7 @@ sched_edge_balance(__unused processor_t cprocessor, processor_set_t cpset)
 		}
 
 		pset_lock(target_pset);
-		uint64_t cpu_running_foreign_map = (target_pset->cpu_running_foreign & target_pset->cpu_state_map[PROCESSOR_RUNNING]);
+		cpumap_t cpu_running_foreign_map = (target_pset->cpu_running_foreign & target_pset->cpu_state_map[PROCESSOR_RUNNING]);
 		for (int cpuid = lsb_first(cpu_running_foreign_map); cpuid >= 0; cpuid = lsb_next(cpu_running_foreign_map, cpuid)) {
 			if (!sched_edge_cpu_running_foreign_shared_rsrc_available(target_pset, cpuid, cpset)) {
 				continue;
@@ -5660,10 +5730,10 @@ sched_edge_migrate_thread_group_running_threads(
 	 * When the system has a large number of clusters and cores, it might be useful to
 	 * narrow down the iteration by using a thread running bitmap per clutch.
 	 */
-	uint64_t ast_processor_map = 0;
+	cpumap_t ast_processor_map = 0;
 	sched_ipi_type_t ipi_type[MAX_CPUS] = {SCHED_IPI_NONE};
 
-	uint64_t running_map = root_clutch->scr_pset->cpu_state_map[PROCESSOR_RUNNING];
+	cpumap_t running_map = root_clutch->scr_pset->cpu_state_map[PROCESSOR_RUNNING];
 	/*
 	 * Iterate all CPUs and look for the ones running threads from this thread group and are
 	 * not restricted to the specific cluster (due to overrides etc.)
@@ -5806,12 +5876,17 @@ static void
 sched_edge_cpu_init_completed(void)
 {
 	/* Now that all cores have registered, compute bitmaps for different core types */
+	cpumap_t old_map, new_map;
 	for (int pset_id = 0; pset_id < sched_edge_max_clusters; pset_id++) {
 		processor_set_t pset = pset_array[pset_id];
 		if (sched_edge_stir_the_pot_core_type_is_desired(pset)) {
-			os_atomic_or(&sched_edge_p_core_map, pset->cpu_bitmask, relaxed);
+			os_atomic_rmw_loop(&sched_edge_p_core_map, old_map, new_map, relaxed, {
+				new_map = old_map | pset->cpu_bitmask;
+			});
 		} else {
-			os_atomic_or(&sched_edge_non_p_core_map, pset->cpu_bitmask, relaxed);
+			os_atomic_rmw_loop(&sched_edge_non_p_core_map, old_map, new_map, relaxed, {
+				new_map = old_map | pset->cpu_bitmask;
+			});
 		}
 	}
 	/* Build policy table for setting edge weight tunables based on cluster types */

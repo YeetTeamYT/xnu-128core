@@ -847,7 +847,7 @@ rt_choose_next_processor_for_spill_IPI(
 	/* Optimization so caller can avoid unnecessary lock-takes if there are no psets eligible for spill: */
 	bool starting_pset_was_unlocked = false;
 
-	cpumap_t candidate_map = ~BIT(starting_pset->pset_id); /* exclude stealing_pset */
+	cpumap_t candidate_map = ~CPUMAP_BIT(starting_pset->pset_id); /* exclude stealing_pset */
 	sched_pset_iterate_state_t istate = SCHED_PSET_ITERATE_STATE_INIT;
 	while (sched_iterate_psets_ordered(starting_pset, &starting_pset->sched_rt_spill_search_order, candidate_map, &istate)) {
 		assert3u(starting_pset->pset_id, !=, istate.spis_pset_id);
@@ -961,7 +961,7 @@ try_again:
 
 	int rotid = lsb_first(primary_map);
 	if (rotid >= 0) {
-		int cpuid = avoid_cpu0 ? ((rotid + 1) & 63) : rotid;
+		int cpuid = avoid_cpu0 ? ((rotid + 1) & (CPUMAP_BITS - 1)) : rotid;
 
 		processor_t processor = processor_array[cpuid];
 
@@ -985,7 +985,7 @@ try_again:
 	}
 	rotid = lsb_first(secondary_map);
 	if (rotid >= 0) {
-		int cpuid = avoid_cpu0 ?  ((rotid + 2) & 63) : rotid;
+		int cpuid = avoid_cpu0 ?  ((rotid + 2) & (CPUMAP_BITS - 1)) : rotid;
 
 		processor_t processor = processor_array[cpuid];
 
@@ -1000,7 +1000,7 @@ try_again:
 	}
 	rotid = lsb_first(secondary_map);
 	if (rotid >= 0) {
-		int cpuid = avoid_cpu0 ?  ((rotid + 2) & 63) : rotid;
+		int cpuid = avoid_cpu0 ?  ((rotid + 2) & (CPUMAP_BITS - 1)) : rotid;
 
 		processor_t processor = processor_array[cpuid];
 

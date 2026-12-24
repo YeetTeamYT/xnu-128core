@@ -1237,8 +1237,8 @@ extern void sched_perfcontrol_edge_matrix_set(sched_clutch_edge *edge_matrix, bo
  * running on that core if there is any other non-avoided idle core in the cluster that is available.
  */
 
-extern void sched_perfcontrol_edge_cpu_rotation_bitmasks_set(uint32_t cluster_id, uint64_t preferred_bitmask, uint64_t migration_bitmask);
-extern void sched_perfcontrol_edge_cpu_rotation_bitmasks_get(uint32_t cluster_id, uint64_t *preferred_bitmask, uint64_t *migration_bitmask);
+extern void sched_perfcontrol_edge_cpu_rotation_bitmasks_set(uint32_t cluster_id, unsigned __int128 preferred_bitmask, unsigned __int128 migration_bitmask);
+extern void sched_perfcontrol_edge_cpu_rotation_bitmasks_get(uint32_t cluster_id, unsigned __int128 *preferred_bitmask, unsigned __int128 *migration_bitmask);
 
 /*
  * Update the deadline after which sched_perfcontrol_deadline_passed will be called.

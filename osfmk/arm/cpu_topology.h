@@ -68,7 +68,7 @@ typedef struct ml_topology_cluster {
 	cluster_type_t                  cluster_type;
 	unsigned int                    num_cpus;
 	unsigned int                    first_cpu_id;
-	uint64_t                        cpu_mask;
+	unsigned __int128               cpu_mask;
 	unsigned int                    die_id;
 	unsigned int                    die_cluster_id;
 	vm_offset_t                     acc_IMPL_regs;

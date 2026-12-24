@@ -179,7 +179,14 @@ extern _Atomic sched_perfctl_class_policy_t sched_perfctl_policy_bg;
 
 #endif /* __AMP__ */
 
-typedef bitmap_t cpumap_t;
+/*
+ * A cpumap_t is a bit vector of logical CPU IDs.  It must be wide enough to
+ * hold MAX_CPUS bits (currently 128), so it is a native 128-bit integer
+ * rather than the 64-bit bitmap_t type used for smaller bit vectors.
+ */
+typedef unsigned __int128 cpumap_t;
+#define CPUMAP_BITS             ((int)(sizeof(cpumap_t) * 8))
+#define CPUMAP_BIT(cpu)         ((cpumap_t)1 << (cpu))
 
 #if __arm64__
 
@@ -541,10 +548,9 @@ decl_simple_lock_data(extern, processor_list_lock);
 decl_simple_lock_data(extern, processor_start_state_lock);
 
 /*
- * Maximum number of CPUs supported by the scheduler.  bits.h bitmap macros
- * need to be used to support greater than 64.
+ * Maximum number of CPUs supported by the scheduler.
  */
-#define MAX_SCHED_CPUS          64
+#define MAX_SCHED_CPUS          MAX_CPUS
 extern processor_t     __single processor_array[MAX_SCHED_CPUS];    /* array indexed by cpuid */
 extern processor_set_t __single pset_array[MAX_PSETS];           /* array indexed by pset_id */
 

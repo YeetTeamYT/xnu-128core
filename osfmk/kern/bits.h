@@ -51,27 +51,44 @@ typedef unsigned int                    uint;
 #endif
 
 #define BIT(b)                          (1ULL << (b))
+#define BIT128(b)                       (((unsigned __int128)1) << (b))
 
 #define mask(width)                     (width >= 64 ? -1ULL : (BIT(width) - 1))
 #define extract(x, shift, width)        ((((uint64_t)(x)) >> (shift)) & mask(width))
 #define bits(x, hi, lo)                 extract((x), (lo), (hi) - (lo) + 1)
 
-#define bit_assign(x, b, e)             ((x) = (((x) & ~BIT(b))) | ((((uint64_t) (!!(e)))) << (b)))
-#define bit_set(x, b)                   ((x) |= BIT(b))
-#define bit_clear(x, b)                 ((x) &= ~BIT(b))
-#define bit_test(x, b)                  ((bool)((x) & BIT(b)))
-
+/*
+ * These bit helpers are used with both 64-bit bitmap_t values and the 128-bit
+ * cpumap_t type.  Derive the mask width from the type of the object being
+ * manipulated so that bits >= 64 work correctly for cpumap_t.
+ */
 inline static uint64_t
-bit_ror64(uint64_t bitmap, uint n)
+__bit_mask_u64(uint b)
 {
-	return __builtin_rotateright64(bitmap, n);
+	return b < 64 ? (1ULL << b) : 0;
 }
 
-inline static uint64_t
-bit_rol64(uint64_t bitmap, uint n)
+inline static unsigned __int128
+__bit_mask_u128(uint b)
 {
-	return __builtin_rotateleft64(bitmap, n);
+	return b < 128 ? (((unsigned __int128)1) << b) : 0;
 }
+
+#ifdef __cplusplus
+#define __bit_mask_for(x, b)            ((__typeof__(x))1 << (b))
+#define __bit_value_for(x, e)           ((__typeof__(x))(!!(e)))
+#else
+#define __bit_mask_for(x, b) _Generic((x), \
+	unsigned __int128: __bit_mask_u128(b), \
+	default: __bit_mask_u64(b))
+#define __bit_value_for(x, e) _Generic((x), \
+	unsigned __int128: ((unsigned __int128)(!!(e))), \
+	default: ((uint64_t)(!!(e))))
+#endif
+#define bit_assign(x, b, e)             ((x) = (((x) & ~__bit_mask_for(x, b))) | (__bit_value_for(x, e) << (b)))
+#define bit_set(x, b)                   ((x) |= __bit_mask_for(x, b))
+#define bit_clear(x, b)                 ((x) &= ~__bit_mask_for(x, b))
+#define bit_test(x, b)                  ((bool)((x) & __bit_mask_for(x, b)))
 
 /* Non-atomically clear the bit and returns whether the bit value was changed */
 #define bit_clear_if_set(bitmap, bit) \
@@ -98,76 +115,243 @@ bit_rol64(uint64_t bitmap, uint n)
  * So the bit at index `i` would be found by `1 & (bitmap >> i)`.
  */
 
-/* Returns the most significant '1' bit, or -1 if all zeros */
+inline static uint64_t
+__bit_ror64_u64(uint64_t bitmap, uint n)
+{
+	return __builtin_rotateright64(bitmap, n);
+}
+
+inline static unsigned __int128
+__bit_ror64_u128(unsigned __int128 bitmap, uint n)
+{
+	n &= 127;
+	return n ? (bitmap >> n) | (bitmap << (128 - n)) : bitmap;
+}
+
+inline static uint64_t
+__bit_rol64_u64(uint64_t bitmap, uint n)
+{
+	return __builtin_rotateleft64(bitmap, n);
+}
+
+inline static unsigned __int128
+__bit_rol64_u128(unsigned __int128 bitmap, uint n)
+{
+	n &= 127;
+	return n ? (bitmap << n) | (bitmap >> (128 - n)) : bitmap;
+}
+
 inline static int
-bit_first(uint64_t bitmap)
+__bit_first_u64(uint64_t bitmap)
 {
 	return 63 - __builtin_clzg(bitmap, 64);
 }
 
+inline static int
+__bit_first_u128(unsigned __int128 bitmap)
+{
+	if (bitmap == 0) {
+		return -1;
+	}
+	uint64_t hi = (uint64_t)(bitmap >> 64);
+	if (hi != 0) {
+		return 127 - __builtin_clzll(hi);
+	}
+	return 63 - __builtin_clzll((uint64_t)bitmap);
+}
 
 inline static int
-__bit_next(uint64_t bitmap, int previous_bit)
+__bit_next_u64(uint64_t bitmap, int previous_bit)
 {
 	uint64_t mask = previous_bit ? mask(previous_bit) : ~0ULL;
 
-	return bit_first(bitmap & mask);
+	return __bit_first_u64(bitmap & mask);
 }
 
-/* Returns the most significant '1' bit that is less significant than previous_bit,
- * or -1 if no such bit exists.
+inline static int
+__bit_next_u128(unsigned __int128 bitmap, int previous_bit)
+{
+	if (previous_bit <= 0) {
+		return -1;
+	}
+	unsigned __int128 mask = (previous_bit >= 128) ?
+	    ~(unsigned __int128)0 : ((((unsigned __int128)1) << previous_bit) - 1);
+
+	return __bit_first_u128(bitmap & mask);
+}
+
+inline static int
+__lsb_first_u64(uint64_t bitmap)
+{
+	return __builtin_ctzg(bitmap, -1);
+}
+
+inline static int
+__lsb_first_u128(unsigned __int128 bitmap)
+{
+	uint64_t lo = (uint64_t)bitmap;
+	if (lo != 0) {
+		return __builtin_ctzll(lo);
+	}
+	uint64_t hi = (uint64_t)(bitmap >> 64);
+	if (hi != 0) {
+		return 64 + __builtin_ctzll(hi);
+	}
+	return -1;
+}
+
+inline static int
+__lsb_next_u64(uint64_t bitmap, int previous_bit)
+{
+	uint64_t mask = mask(previous_bit + 1);
+
+	return __lsb_first_u64(bitmap & ~mask);
+}
+
+inline static int
+__lsb_next_u128(unsigned __int128 bitmap, int previous_bit)
+{
+	if (previous_bit < 0) {
+		return __lsb_first_u128(bitmap);
+	}
+	if (previous_bit >= 127) {
+		return -1;
+	}
+	unsigned __int128 mask = (((unsigned __int128)1) << (previous_bit + 1)) - 1;
+
+	return __lsb_first_u128(bitmap & ~mask);
+}
+
+inline static int
+__bit_count_u64(uint64_t x)
+{
+	return __builtin_popcountll(x);
+}
+
+inline static int
+__bit_count_u128(unsigned __int128 x)
+{
+	return __builtin_popcountll((uint64_t)x) +
+	       __builtin_popcountll((uint64_t)(x >> 64));
+}
+
+inline static int
+__bit_ceiling_u64(uint64_t n)
+{
+	if (n == 0) {
+		return -1;
+	}
+	return __bit_first_u64(n - 1) + 1;
+}
+
+inline static int
+__bit_ceiling_u128(unsigned __int128 n)
+{
+	if (n == 0) {
+		return -1;
+	}
+	return __bit_first_u128(n - 1) + 1;
+}
+
+#ifdef __cplusplus
+/*
+ * Kernel C++ code uses the 64-bit variants; C code dispatches to the 128-bit
+ * variants for cpumap_t via _Generic below.
  */
+inline static uint64_t
+bit_ror64(uint64_t bitmap, uint n)
+{
+	return __bit_ror64_u64(bitmap, n);
+}
+
+inline static uint64_t
+bit_rol64(uint64_t bitmap, uint n)
+{
+	return __bit_rol64_u64(bitmap, n);
+}
+
+inline static int
+bit_first(uint64_t bitmap)
+{
+	return __bit_first_u64(bitmap);
+}
+
 inline static int
 bit_next(uint64_t bitmap, int previous_bit)
 {
 	if (previous_bit == 0) {
 		return -1;
-	} else {
-		return __bit_next(bitmap, previous_bit);
 	}
+	return __bit_next_u64(bitmap, previous_bit);
 }
 
-/* Returns the least significant '1' bit, or -1 if all zeros */
 inline static int
 lsb_first(uint64_t bitmap)
 {
-	return __builtin_ctzg(bitmap, -1);
+	return __lsb_first_u64(bitmap);
 }
 
-/* Returns the least significant '1' bit that is more significant than previous_bit,
- * or -1 if no such bit exists.
- * previous_bit may be -1, in which case this is equivalent to lsb_first()
- */
 inline static int
 lsb_next(uint64_t bitmap, int previous_bit)
 {
-	uint64_t mask = mask(previous_bit + 1);
-
-	return lsb_first(bitmap & ~mask);
+	return __lsb_next_u64(bitmap, previous_bit);
 }
 
 inline static int
 bit_count(uint64_t x)
 {
-	return __builtin_popcountll(x);
+	return __bit_count_u64(x);
 }
 
-/* Return the highest power of 2 that is <= n, or -1 if n == 0 */
 inline static int
 bit_floor(uint64_t n)
 {
-	return bit_first(n);
+	return __bit_first_u64(n);
 }
 
-/* Return the lowest power of 2 that is >= n, or -1 if n == 0 */
 inline static int
 bit_ceiling(uint64_t n)
 {
-	if (n == 0) {
-		return -1;
-	}
-	return bit_first(n - 1) + 1;
+	return __bit_ceiling_u64(n);
 }
+#else /* __cplusplus */
+#define bit_ror64(x, n) _Generic((x), \
+	unsigned __int128: __bit_ror64_u128, \
+	default: __bit_ror64_u64)((x), (n))
+#define bit_rol64(x, n) _Generic((x), \
+	unsigned __int128: __bit_rol64_u128, \
+	default: __bit_rol64_u64)((x), (n))
+
+/* Returns the most significant '1' bit that is less significant than previous_bit,
+ * or -1 if no such bit exists.
+ */
+#define bit_next(x, previous_bit) _Generic((x), \
+	unsigned __int128: __bit_next_u128, \
+	default: __bit_next_u64)((x), (previous_bit))
+
+#define bit_first(x) _Generic((x), \
+	unsigned __int128: __bit_first_u128, \
+	default: __bit_first_u64)((x))
+
+#define lsb_first(x) _Generic((x), \
+	unsigned __int128: __lsb_first_u128, \
+	default: __lsb_first_u64)((x))
+
+#define lsb_next(x, previous_bit) _Generic((x), \
+	unsigned __int128: __lsb_next_u128, \
+	default: __lsb_next_u64)((x), (previous_bit))
+
+#define bit_count(x) _Generic((x), \
+	unsigned __int128: __bit_count_u128, \
+	default: __bit_count_u64)((x))
+
+/* Return the highest power of 2 that is <= n, or -1 if n == 0 */
+#define bit_floor(n) bit_first(n)
+
+#define bit_ceiling(n) _Generic((n), \
+	unsigned __int128: __bit_ceiling_u128, \
+	default: __bit_ceiling_u64)((n))
+#endif /* __cplusplus */
 
 /* If n is a power of 2, bit_log2(n) == bit_floor(n) == bit_ceiling(n) */
 #define bit_log2(n)             bit_floor((uint64_t)(n))
@@ -420,7 +604,7 @@ bitmap_next(const bitmap_t *__header_indexable map, uint prev)
 	}
 
 	int64_t i = bitmap_index(prev - 1);
-	int res = __bit_next(map[i], bits(prev, 5, 0));
+	int res = __bit_next_u64(map[i], bits(prev, 5, 0));
 	if (res >= 0) {
 		return (int)(res + (i << 6));
 	}

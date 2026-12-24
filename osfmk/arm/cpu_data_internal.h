@@ -62,7 +62,7 @@ extern  reset_handler_data_t    ResetHandlerData;
 /* Put the static check for cpumap_t here as it's defined in <kern/processor.h> */
 static_assert(sizeof(cpumap_t) * CHAR_BIT >= MAX_CPUS, "cpumap_t bitvector is too small for current MAX_CPUS value");
 
-#define CPUWINDOWS_BASE_MASK            0xFFFFFFFFFFD00000UL
+#define CPUWINDOWS_BASE_MASK            0xFFFFFFFFFF000000UL
 #define CPUWINDOWS_BASE                 (VM_MAX_KERNEL_ADDRESS & CPUWINDOWS_BASE_MASK)
 #define CPUWINDOWS_TOP                  (CPUWINDOWS_BASE + (MAX_CPUS * CPUWINDOWS_MAX * ARM_PGBYTES))
 

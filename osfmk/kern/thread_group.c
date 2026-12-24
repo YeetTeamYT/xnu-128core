@@ -1473,7 +1473,7 @@ sched_perfcontrol_thread_group_preferred_clusters_set(void *machine_data, uint32
 }
 
 void
-sched_perfcontrol_edge_cpu_rotation_bitmasks_set(uint32_t cluster_id, uint64_t preferred_bitmask, uint64_t migration_bitmask)
+sched_perfcontrol_edge_cpu_rotation_bitmasks_set(uint32_t cluster_id, cpumap_t preferred_bitmask, cpumap_t migration_bitmask)
 {
 	assert(cluster_id < MAX_PSETS);
 	assert((preferred_bitmask & migration_bitmask) == 0);
@@ -1483,7 +1483,7 @@ sched_perfcontrol_edge_cpu_rotation_bitmasks_set(uint32_t cluster_id, uint64_t p
 }
 
 void
-sched_perfcontrol_edge_cpu_rotation_bitmasks_get(uint32_t cluster_id, uint64_t *preferred_bitmask, uint64_t *migration_bitmask)
+sched_perfcontrol_edge_cpu_rotation_bitmasks_get(uint32_t cluster_id, cpumap_t *preferred_bitmask, cpumap_t *migration_bitmask)
 {
 	assert(cluster_id < MAX_PSETS);
 	processor_set_t pset = pset_array[cluster_id];
@@ -1529,12 +1529,12 @@ sched_perfcontrol_thread_group_preferred_clusters_set(__unused void *machine_dat
 }
 
 void
-sched_perfcontrol_edge_cpu_rotation_bitmasks_set(__unused uint32_t cluster_id, __unused uint64_t preferred_bitmask, __unused uint64_t migration_bitmask)
+sched_perfcontrol_edge_cpu_rotation_bitmasks_set(__unused uint32_t cluster_id, __unused cpumap_t preferred_bitmask, __unused cpumap_t migration_bitmask)
 {
 }
 
 void
-sched_perfcontrol_edge_cpu_rotation_bitmasks_get(__unused uint32_t cluster_id, __unused uint64_t *preferred_bitmask, __unused uint64_t *migration_bitmask)
+sched_perfcontrol_edge_cpu_rotation_bitmasks_get(__unused uint32_t cluster_id, __unused cpumap_t *preferred_bitmask, __unused cpumap_t *migration_bitmask)
 {
 }
 
