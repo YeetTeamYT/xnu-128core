@@ -67,7 +67,7 @@
 #  PERF_DBG_DEBUG = [ PERF_DBG_BASE lock_stats zleaks alternate_debugger sched_hygiene_debug config_debug_syscall_rejection config_iotrace ]
 #  PERF_DBG_KASAN = [ PERF_DBG_BASE lock_stats zleaks alternate_debugger config_debug_syscall_rejection config_iotrace ]
 #if SOC_IS_VIRTUALIZED
-#  PARAVIRT_BASE =  [ config_pv_ticket ]
+#  PARAVIRT_BASE =  [ ]
 #else
 #  PARAVIRT_BASE =  [ ]
 #endif /*SOC_IS_VIRTUALIZED*/
