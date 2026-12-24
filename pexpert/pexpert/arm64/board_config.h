@@ -55,8 +55,8 @@
 
 #define MAX_L2_CLINE                   7
 #define MAX_CPUS                       128
-#define MAX_CPU_CLUSTERS               6
-#define MAX_CPU_CLUSTER_PHY_ID         10
+#define MAX_CPU_CLUSTERS               17
+#define MAX_CPU_CLUSTER_PHY_ID         255
 #define HAS_IOA                        1
 
 #define PMAP_CS                        1
@@ -79,8 +79,8 @@
 
 #define MAX_L2_CLINE                   7
 #define MAX_CPUS                       128
-#define MAX_CPU_CLUSTERS               6
-#define MAX_CPU_CLUSTER_PHY_ID         10
+#define MAX_CPU_CLUSTERS               17
+#define MAX_CPU_CLUSTER_PHY_ID         255
 #define HAS_IOA                        1
 
 #ifndef CONFIG_SPTM
@@ -112,7 +112,7 @@
 
 #define MAX_L2_CLINE                   7
 #define MAX_CPUS                       128
-#define MAX_CPU_CLUSTERS               2
+#define MAX_CPU_CLUSTERS               17
 
 #define PMAP_CS                        1
 #define PMAP_CS_ENABLE                 1
@@ -126,7 +126,7 @@
 
 #define MAX_L2_CLINE                   7
 #define MAX_CPUS                       128
-#define MAX_CPU_CLUSTERS               2
+#define MAX_CPU_CLUSTERS               17
 
 #define PMAP_CS                        1
 #define PMAP_CS_ENABLE                 1
@@ -141,7 +141,7 @@
 
 #define MAX_L2_CLINE                   7
 #define MAX_CPUS                       128
-#define MAX_CPU_CLUSTERS               2
+#define MAX_CPU_CLUSTERS               17
 
 #ifndef CONFIG_SPTM
 #define PMAP_CS                        1
@@ -160,7 +160,7 @@
 
 #define MAX_L2_CLINE                   7
 #define MAX_CPUS                       128
-#define MAX_CPU_CLUSTERS               2
+#define MAX_CPU_CLUSTERS               17
 #define HAS_IOA                        1
 
 #ifndef CONFIG_SPTM
@@ -182,7 +182,7 @@
 
 #define MAX_L2_CLINE                   7
 #define MAX_CPUS                       128
-#define MAX_CPU_CLUSTERS               2
+#define MAX_CPU_CLUSTERS               17
 
 #ifndef CONFIG_SPTM
 #define PMAP_CS                        1
@@ -213,7 +213,7 @@
 
 #define MAX_L2_CLINE                   7
 #define MAX_CPUS                       128
-#define MAX_CPU_CLUSTERS               2
+#define MAX_CPU_CLUSTERS               17
 #define HAS_IOA                        1
 
 #ifndef CONFIG_SPTM
@@ -235,8 +235,8 @@
 
 #define MAX_L2_CLINE                   7
 #define MAX_CPUS                       128
-#define MAX_CPU_CLUSTERS               6
-#define MAX_CPU_CLUSTER_PHY_ID         10
+#define MAX_CPU_CLUSTERS               17
+#define MAX_CPU_CLUSTER_PHY_ID         255
 #define HAS_IOA                        1
 
 #ifndef CONFIG_SPTM
@@ -256,7 +256,7 @@
 
 #define MAX_L2_CLINE                   7
 #define MAX_CPUS                       128
-#define MAX_CPU_CLUSTERS               3
+#define MAX_CPU_CLUSTERS               17
 
 #ifndef CONFIG_SPTM
 #define PMAP_CS                        1
@@ -308,7 +308,7 @@
 #endif
 
 #ifndef MAX_CPU_CLUSTER_PHY_ID
-#define MAX_CPU_CLUSTER_PHY_ID (MAX_CPU_CLUSTERS - 1)
+#define MAX_CPU_CLUSTER_PHY_ID 255
 #endif
 
 #if defined(XNU_KERNEL_PRIVATE) && defined(PREFER_ARM64_32_BINARIES)

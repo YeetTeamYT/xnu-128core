@@ -82,7 +82,7 @@ typedef struct ml_topology_cluster {
 // Bump this version number any time any ml_topology_* struct changes in a
 // way that is likely to break kexts, so that users can check whether their
 // headers are compatible with the running kernel
-#define CPU_TOPOLOGY_VERSION 1
+#define CPU_TOPOLOGY_VERSION 2
 
 typedef struct ml_topology_info {
 	unsigned int                    version;
